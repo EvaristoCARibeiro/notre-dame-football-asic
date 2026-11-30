@@ -37,8 +37,11 @@ Connect the TinyVGA Pmod to the output pins and a VGA monitor. After reset, the 
 
 The push buttons are active high: connect each one between VCC and its pin, with a pull-down resistor from the pin to GND.
 
+With the Audio Pmod connected, the ball beeps when it bounces off the walls or the pad.
+
 ## Hardware
 
 - [TinyVGA Pmod](https://github.com/mole99/tiny-vga) on the output pins
-- Optional: [Gamepad Pmod](https://github.com/psychogenic/gamepad-pmod) on `ui_in[6:4]`, with a SNES compatible controller
+- [Gamepad Pmod](https://github.com/psychogenic/gamepad-pmod) on `ui_in[6:4]`, with a SNES compatible controller
 - Optional: two push buttons with pull-down resistors on `ui_in[0]` and `ui_in[1]`
+- Optional: [Audio Pmod](https://github.com/MichaelBell/tt-audio-pmod) on `uio[7]` bidirectional pin

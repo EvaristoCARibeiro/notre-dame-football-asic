@@ -17,14 +17,20 @@ The lineman (with a gold helmet) holds a black pad on the goal line and moves up
 
 ## How to test
 
-Connect the TinyVGA Pmod to the output pins and a VGA monitor, and a SNES compatible controller to the Gamepad Pmod. After reset, the ball is served from the middle of the field right away: move the lineman up and down with the D-pad to block it.
+Connect the TinyVGA Pmod to the output pins and a VGA monitor. After reset, the ball is served from the middle of the field right away: move the lineman up and down to block it. Play with two push buttons, with a SNES compatible controller on the Gamepad Pmod, or with both at the same time:
 
-| Controller | Lineman   |
-|------------|-----------|
-| D-pad Up   | Move up   |
-| D-pad Down | Move down |
+| Push button | Controller | Lineman   |
+|-------------|------------|-----------|
+| `ui_in[0]`  | D-pad Up   | Move up   |
+| `ui_in[1]`  | D-pad Down | Move down |
+
+The push buttons are active high: connect each one between VCC and its pin, with a pull-down resistor from the pin to GND.
+
+With the Audio Pmod connected, the ball beeps when it bounces off the walls or the pad.
 
 ## External hardware
 
 - [TinyVGA Pmod](https://github.com/mole99/tiny-vga) on the output pins
 - [Gamepad Pmod](https://github.com/psychogenic/gamepad-pmod) on `ui_in[6:4]`, with a SNES compatible controller
+- Optional: two push buttons with pull-down resistors on `ui_in[0]` (up) and `ui_in[1]` (down)
+- Optional: [Audio Pmod](https://github.com/MichaelBell/tt-audio-pmod) on `uio[7]` bidirectional pin

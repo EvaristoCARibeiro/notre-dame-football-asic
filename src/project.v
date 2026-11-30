@@ -11,12 +11,6 @@
   * If the paddle misses, the ball is served again from the middle.
 */
 
-/*
- * Original Verilog Template Information:
- * Copyright (c) 2025 Uri Shaked
- * SPDX-License-Identifier: Apache-2.0
- */
-
 `default_nettype none
 
 module tt_um_evaristocaribeiro_notredamefootballasic (
@@ -29,10 +23,6 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
     input  wire       clk,      // clock
     input  wire       rst_n     // reset_n - low to reset
 );
-
-  // Unused outputs assigned to 0.
-  assign uio_out = 0;
-  assign uio_oe  = 0;
 
   // VGA signals
   wire hsync;
@@ -136,6 +126,7 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
   reg [3:0] ball_speed;  // 5..9, goes up on every paddle hit
   reg [3:0] ball_vx;     // pixels per frame in x and y, set on every paddle hit
   reg [3:0] ball_vy;
+  reg [1:0] beep_time;   // frames of beep left, 0 = silent
 
   // Update the game once per frame, just after the last visible line
   wire frame_tick = (pix_x == 0) && (pix_y == 480);
@@ -177,7 +168,12 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
       ball_speed <= SPEED_START;
       ball_vx    <= SPEED_START;
       ball_vy    <= SPEED_START;
+      beep_time  <= 0;
     end else if (frame_tick) begin
+
+      // Beep countdown. Every bounce below restarts it at 3 (later assignments win).
+      if (beep_time != 0)
+        beep_time <= beep_time - 2'd1;
 
       // Paddle: move while Up/Down is held (controller or buttons), stop at the outline.
       // (The limits below have their constants folded into one side of the comparison,
@@ -193,6 +189,7 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
         if (ball_x + ball_vx > 640 - BORDER - BALL_W) begin
           ball_x     <= 640 - BORDER - BALL_W;
           ball_right <= 0;                  // bounce off the right outline
+          beep_time  <= 3;
         end else
           ball_x <= ball_x + ball_vx;
       end else begin
@@ -203,6 +200,7 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
             ball_speed <= hit_speed;
             ball_vx    <= hit_vx;
             ball_vy    <= hit_vy;
+            beep_time  <= 3;
           end else begin
             ball_x     <= BALL_START_X;     // missed: serve again from the middle, slow
             ball_speed <= SPEED_START;
@@ -217,18 +215,35 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
       if (ball_down) begin
         if (ball_y + ball_vy > 480 - BORDER - BALL_H) begin
           ball_y    <= 480 - BORDER - BALL_H;
-          ball_down <= 0;
+          ball_down <= 0;                   // bounce off the bottom outline
+          beep_time <= 3;
         end else
           ball_y <= ball_y + ball_vy;
       end else begin
         if (ball_y < BORDER + ball_vy) begin
           ball_y    <= BORDER;
-          ball_down <= 1;
+          ball_down <= 1;                   // bounce off the top outline
+          beep_time <= 3;
         end else
           ball_y <= ball_y - ball_vy;
       end
     end
   end
+
+  // Sound for the Tiny Tapeout Audio Pmod on uio[7] (the other uio pins stay inputs).
+  // A bounce beeps for 3 frames (about 50 ms). The tone is a square wave from a small
+  // counter that counts lines: its top bit flips every 16 lines, 31.47 kHz / 32 = 983 Hz.
+  // (pix_y[4] looks the same, but pix_y restarts every 525 lines, which is not a multiple
+  // of 32, so that tone stumbles 60 times a second and sounds rough.)
+  reg [4:0] tone_cnt;
+  always @(posedge clk) begin
+    if (~rst_n)
+      tone_cnt <= 0;
+    else if (pix_x == 0)
+      tone_cnt <= tone_cnt + 5'd1;
+  end
+  assign uio_out = {(beep_time != 0) && tone_cnt[4], 7'b0};
+  assign uio_oe  = 8'b1000_0000;
 
   // What is under the beam right now?
   // Each moving object is tested with one subtraction: pad_dy = pix_y - pad_y is the row
