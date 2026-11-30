@@ -11,6 +11,12 @@
   * If the paddle misses, the ball is served again from the middle.
 */
 
+/*
+ * Original Verilog Template Information:
+ * Copyright (c) 2025 Uri Shaked
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 `default_nettype none
 
 module tt_um_evaristocaribeiro_notredamefootballasic (
@@ -127,6 +133,8 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
   reg [3:0] ball_vx;     // pixels per frame in x and y, set on every paddle hit
   reg [3:0] ball_vy;
   reg [1:0] beep_time;   // frames of beep left, 0 = silent
+  reg       beep_high;   // pitch of the beep: paddle = high, miss = low, walls = neither
+  reg       beep_low;
 
   // Update the game once per frame, just after the last visible line
   wire frame_tick = (pix_x == 0) && (pix_y == 480);
@@ -169,9 +177,13 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
       ball_vx    <= SPEED_START;
       ball_vy    <= SPEED_START;
       beep_time  <= 0;
+      beep_high  <= 0;
+      beep_low   <= 0;
     end else if (frame_tick) begin
 
-      // Beep countdown. Every bounce below restarts it at 3 (later assignments win).
+      // Beep countdown. Every bounce below restarts it at 3 and sets its pitch. If two
+      // happen in the same frame, the later assignment wins, so the paddle and miss
+      // sounds (horizontal, last) win over a wall.
       if (beep_time != 0)
         beep_time <= beep_time - 2'd1;
 
@@ -183,6 +195,27 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
       else if (move_down && pad_y <= 480 - BORDER - PAD_H - PAD_SPEED)
         pad_y <= pad_y + PAD_SPEED;
 
+      // Ball, vertical: turn around at the top and bottom outline
+      if (ball_down) begin
+        if (ball_y + ball_vy > 480 - BORDER - BALL_H) begin
+          ball_y    <= 480 - BORDER - BALL_H;
+          ball_down <= 0;                   // bounce off the bottom outline
+          beep_time <= 3;
+          beep_high <= 0;
+          beep_low  <= 0;
+        end else
+          ball_y <= ball_y + ball_vy;
+      end else begin
+        if (ball_y < BORDER + ball_vy) begin
+          ball_y    <= BORDER;
+          ball_down <= 1;                   // bounce off the top outline
+          beep_time <= 3;
+          beep_high <= 0;
+          beep_low  <= 0;
+        end else
+          ball_y <= ball_y - ball_vy;
+      end
+
       // Ball, horizontal: turn around at the right outline or at the paddle.
       // A step that would go past them stops flush against them instead.
       if (ball_right) begin
@@ -190,6 +223,8 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
           ball_x     <= 640 - BORDER - BALL_W;
           ball_right <= 0;                  // bounce off the right outline
           beep_time  <= 3;
+          beep_high  <= 0;
+          beep_low   <= 0;
         end else
           ball_x <= ball_x + ball_vx;
       end else begin
@@ -200,49 +235,39 @@ module tt_um_evaristocaribeiro_notredamefootballasic (
             ball_speed <= hit_speed;
             ball_vx    <= hit_vx;
             ball_vy    <= hit_vy;
-            beep_time  <= 3;
+            beep_time  <= 3;                // high beep
+            beep_high  <= 1;
+            beep_low   <= 0;
           end else begin
             ball_x     <= BALL_START_X;     // missed: serve again from the middle, slow
             ball_speed <= SPEED_START;
             ball_vx    <= SPEED_START;
             ball_vy    <= SPEED_START;
+            beep_time  <= 3;                // low beep
+            beep_high  <= 0;
+            beep_low   <= 1;
           end
         end else
           ball_x <= ball_x - ball_vx;
-      end
-
-      // Ball, vertical: turn around at the top and bottom outline
-      if (ball_down) begin
-        if (ball_y + ball_vy > 480 - BORDER - BALL_H) begin
-          ball_y    <= 480 - BORDER - BALL_H;
-          ball_down <= 0;                   // bounce off the bottom outline
-          beep_time <= 3;
-        end else
-          ball_y <= ball_y + ball_vy;
-      end else begin
-        if (ball_y < BORDER + ball_vy) begin
-          ball_y    <= BORDER;
-          ball_down <= 1;                   // bounce off the top outline
-          beep_time <= 3;
-        end else
-          ball_y <= ball_y - ball_vy;
       end
     end
   end
 
   // Sound for the Tiny Tapeout Audio Pmod on uio[7] (the other uio pins stay inputs).
-  // A bounce beeps for 3 frames (about 50 ms). The tone is a square wave from a small
-  // counter that counts lines: its top bit flips every 16 lines, 31.47 kHz / 32 = 983 Hz.
-  // (pix_y[4] looks the same, but pix_y restarts every 525 lines, which is not a multiple
-  // of 32, so that tone stumbles 60 times a second and sounds rough.)
-  reg [4:0] tone_cnt;
+  // Every beep lasts 3 frames (about 50 ms). The tone is a square wave from a small
+  // counter that counts lines (31.47 kHz): bit 3 flips every 8 lines, bit 4 every 16 and
+  // bit 5 every 32, giving 1967 Hz for the paddle, 983 Hz for the walls and 492 Hz for a
+  // miss. (pix_y looks the same, but it restarts every 525 lines, which is not a multiple
+  // of 64, so that tone would stumble 60 times a second and sound rough.)
+  reg [5:0] tone_cnt;
   always @(posedge clk) begin
     if (~rst_n)
       tone_cnt <= 0;
     else if (pix_x == 0)
-      tone_cnt <= tone_cnt + 5'd1;
+      tone_cnt <= tone_cnt + 6'd1;
   end
-  assign uio_out = {(beep_time != 0) && tone_cnt[4], 7'b0};
+  wire   tone    = beep_high ? tone_cnt[3] : beep_low ? tone_cnt[5] : tone_cnt[4];
+  assign uio_out = {(beep_time != 0) && tone, 7'b0};
   assign uio_oe  = 8'b1000_0000;
 
   // What is under the beam right now?

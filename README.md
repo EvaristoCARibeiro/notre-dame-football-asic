@@ -37,7 +37,7 @@ Connect the TinyVGA Pmod to the output pins and a VGA monitor. After reset, the 
 
 The push buttons are active high: connect each one between VCC and its pin, with a pull-down resistor from the pin to GND.
 
-With the Audio Pmod connected, the ball beeps when it bounces off the walls or the pad.
+With the Audio Pmod connected, the ball beeps when it bounces off the walls, beeps higher off the pad, and beeps lower when it gets past you.
 
 ## Hardware
 
